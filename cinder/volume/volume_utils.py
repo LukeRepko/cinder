@@ -98,6 +98,7 @@ def _usage_from_volume(context: context.RequestContext,
     now = timeutils.utcnow()
     launched_at = volume_ref['launched_at'] or now
     created_at = volume_ref['created_at'] or now
+    deleted_at = volume_ref['deleted_at']
     volume_status = volume_ref['status']
     if volume_status == 'error_managing_deleting':
         volume_status = 'deleting'
@@ -111,6 +112,7 @@ def _usage_from_volume(context: context.RequestContext,
         display_name=volume_ref['display_name'],
         launched_at=launched_at.isoformat(),
         created_at=created_at.isoformat(),
+        deleted_at=deleted_at.isoformat() if deleted_at else None,
         status=volume_status,
         snapshot_id=volume_ref['snapshot_id'],
         size=volume_ref['size'],
@@ -145,6 +147,8 @@ def _usage_from_backup(backup: 'objects.Backup', **kw) -> dict:
                       host=backup.host,
                       display_name=backup.display_name,
                       created_at=backup.created_at.isoformat(),
+                      deleted_at=(backup.deleted_at.isoformat()
+                                  if backup.deleted_at else None),
                       status=backup.status,
                       volume_id=backup.volume_id,
                       size=backup.size,
@@ -214,6 +218,8 @@ def _usage_from_snapshot(snapshot: 'objects.Snapshot',
         'snapshot_id': snapshot.id,
         'display_name': snapshot.display_name,
         'created_at': snapshot.created_at.isoformat(),
+        'deleted_at': (snapshot.deleted_at.isoformat()
+                       if snapshot.deleted_at else None),
         'status': snapshot.status,
         'deleted': null_safe_str(snapshot.deleted),
         'metadata': null_safe_str(snapshot.metadata),

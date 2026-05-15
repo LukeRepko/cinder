@@ -167,6 +167,7 @@ class NotifyUsageTestCase(test.TestCase):
             'snapshot_id': fake.SNAPSHOT_ID,
             'display_name': '11',
             'created_at': '2014-12-11T10:10:00+00:00',
+            'deleted_at': None,
             'status': fields.SnapshotStatus.ERROR,
             'deleted': '',
             'metadata': str({'fake_snap_meta_key':
@@ -212,12 +213,44 @@ class NotifyUsageTestCase(test.TestCase):
             'snapshot_id': fake.SNAPSHOT_ID,
             'display_name': '11',
             'created_at': mock.ANY,
+            'deleted_at': None,
             'status': fields.SnapshotStatus.ERROR,
             'deleted': '',
             'metadata': str({'fake_snap_meta_key':
                             u'fake_snap_meta_value'}),
         }
         self.assertDictEqual(expected_snapshot, usage_info)
+
+    @mock.patch('cinder.db.volume_get')
+    def test_usage_from_snapshot_with_deleted_at(self, volume_get):
+        raw_volume = {
+            'id': fake.VOLUME_ID,
+            'availability_zone': 'nova',
+        }
+        ctxt = context.get_admin_context()
+        volume_obj = fake_volume.fake_volume_obj(ctxt, **raw_volume)
+        volume_get.return_value = volume_obj
+        raw_snapshot = {
+            'project_id': fake.PROJECT_ID,
+            'user_id': fake.USER_ID,
+            'volume': volume_obj,
+            'volume_id': fake.VOLUME_ID,
+            'volume_size': 1,
+            'id': fake.SNAPSHOT_ID,
+            'display_name': '11',
+            'created_at': '2014-12-11T10:10:00',
+            'deleted_at': datetime.datetime(2015, 6, 1, 12, 0, 0),
+            'status': fields.SnapshotStatus.ERROR,
+            'deleted': '',
+            'snapshot_metadata': [{'key': 'fake_snap_meta_key',
+                                   'value': 'fake_snap_meta_value'}],
+            'expected_attrs': ['metadata'],
+        }
+
+        snapshot_obj = fake_snapshot.fake_snapshot_obj(ctxt, **raw_snapshot)
+        usage_info = volume_utils._usage_from_snapshot(snapshot_obj, ctxt)
+        self.assertEqual('2015-06-01T12:00:00+00:00',
+                         usage_info['deleted_at'])
 
     @mock.patch('cinder.db.volume_glance_metadata_get')
     @mock.patch('cinder.db.volume_attachment_get_all_by_volume_id')
@@ -235,6 +268,7 @@ class NotifyUsageTestCase(test.TestCase):
             'display_name': 'test_volume',
             'created_at': datetime.datetime(2015, 1, 1, 1, 1, 1),
             'launched_at': datetime.datetime(2015, 1, 1, 1, 1, 1),
+            'deleted_at': None,
             'snapshot_id': None,
             'replication_status': None,
             'replication_extended_status': None,
@@ -256,6 +290,7 @@ class NotifyUsageTestCase(test.TestCase):
             'display_name': 'test_volume',
             'created_at': '2015-01-01T01:01:01',
             'launched_at': '2015-01-01T01:01:01',
+            'deleted_at': None,
             'snapshot_id': None,
             'replication_status': None,
             'replication_extended_status': None,
@@ -266,6 +301,36 @@ class NotifyUsageTestCase(test.TestCase):
             'volume_attachment': [{'instance_uuid': 'fake_instance_id'}],
         }
         self.assertEqual(expected_volume, usage_info)
+
+    @mock.patch('cinder.db.volume_glance_metadata_get')
+    @mock.patch('cinder.db.volume_attachment_get_all_by_volume_id')
+    def test_usage_from_volume_with_deleted_at(self, mock_attachment,
+                                               mock_image_metadata):
+        mock_image_metadata.return_value = {}
+        mock_attachment.return_value = []
+        raw_volume = {
+            'project_id': '12b0330ec2584a',
+            'user_id': '158cba1b8c2bb6008e',
+            'host': 'fake_host',
+            'availability_zone': 'nova',
+            'volume_type_id': fake.VOLUME_TYPE_ID,
+            'id': fake.VOLUME_ID,
+            'size': 1,
+            'display_name': 'test_volume',
+            'created_at': datetime.datetime(2015, 1, 1, 1, 1, 1),
+            'launched_at': datetime.datetime(2015, 1, 1, 1, 1, 1),
+            'deleted_at': datetime.datetime(2015, 6, 1, 12, 0, 0),
+            'snapshot_id': None,
+            'replication_status': None,
+            'replication_extended_status': None,
+            'replication_driver_data': None,
+            'status': 'deleted',
+            'volume_metadata': {},
+        }
+        usage_info = volume_utils._usage_from_volume(
+            mock.sentinel.context,
+            raw_volume)
+        self.assertEqual('2015-06-01T12:00:00', usage_info['deleted_at'])
 
     @mock.patch('cinder.volume.volume_utils._usage_from_consistencygroup')
     @mock.patch('cinder.volume.volume_utils.CONF')
@@ -376,9 +441,38 @@ class NotifyUsageTestCase(test.TestCase):
         expected_backup['tenant_id'] = expected_backup.pop('project_id')
         expected_backup['backup_id'] = expected_backup.pop('id')
         expected_backup['created_at'] = '2015-01-01T01:01:01+00:00'
+        expected_backup['deleted_at'] = None
 
         usage_info = volume_utils._usage_from_backup(backup_obj)
         self.assertDictEqual(expected_backup, usage_info)
+
+    def test_usage_from_backup_with_deleted_at(self):
+        raw_backup = {
+            'project_id': fake.PROJECT_ID,
+            'user_id': fake.USER_ID,
+            'availability_zone': 'nova',
+            'id': fake.BACKUP_ID,
+            'host': 'fake_host',
+            'display_name': 'test_backup',
+            'created_at': datetime.datetime(2015, 1, 1, 1, 1, 1),
+            'deleted_at': datetime.datetime(2015, 6, 1, 12, 0, 0),
+            'status': 'deleted',
+            'volume_id': fake.VOLUME_ID,
+            'size': 1,
+            'service_metadata': None,
+            'service': 'cinder.backup.drivers.swift',
+            'fail_reason': None,
+            'parent_id': fake.BACKUP2_ID,
+            'num_dependent_backups': 0,
+            'snapshot_id': None,
+        }
+
+        ctxt = context.get_admin_context()
+        backup_obj = fake_backup.fake_backup_obj(ctxt, **raw_backup)
+
+        usage_info = volume_utils._usage_from_backup(backup_obj)
+        self.assertEqual('2015-06-01T12:00:00+00:00',
+                         usage_info['deleted_at'])
 
 
 class LVMVolumeDriverTestCase(test.TestCase):

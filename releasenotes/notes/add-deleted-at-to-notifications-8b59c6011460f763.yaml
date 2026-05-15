@@ -1,0 +1,10 @@
+---
+upgrade:
+  - |
+    The usage notifications emitted for volumes, snapshots and backups now
+    include a ``deleted_at`` field. The value is the ISO 8601 timestamp at
+    which the resource was soft-deleted in the database, or ``None`` for
+    resources that have not been deleted. This allows downstream telemetry
+    and resource-tracking consumers to authoritatively distinguish a deleted
+    resource from a replayed or late-arriving ``delete.end`` notification
+    when reconstructing resource lifecycles.
